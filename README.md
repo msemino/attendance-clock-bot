@@ -66,7 +66,7 @@ Run it on an always-on mini-PC at home under **systemd timers**. Residential IP 
 
 **Lesson:** the right place for a small, private, always-on job is often a box you own — not someone else's CI.
 
-> Both schedulers are included in this repo: [`.github/workflows/clock.yml`](.github/workflows/clock.yml) (v2) and [`systemd/`](systemd/) (v3). The bot logic (`clock_bot.py`) is identical across them — the scheduler is swappable.
+> Both schedulers are included in this repo: [`examples/github-actions/clock.yml`](examples/github-actions/clock.yml) (v2) and [`systemd/`](systemd/) (v3). The bot logic (`clock_bot.py`) is identical across them — the scheduler is swappable.
 
 ---
 
@@ -152,7 +152,7 @@ sudo systemctl enable --now clock-in.timer clock-out.timer
 systemctl list-timers 'clock-*'
 ```
 
-**GitHub Actions:** set repo **secrets** `PORTAL_URL`, `CLOCK_USER`, `CLOCK_PASS` and (optionally) a repo **variable** `TZ_NAME`. The workflow runs on the redundant schedule described above.
+**GitHub Actions:** copy [`examples/github-actions/clock.yml`](examples/github-actions/clock.yml) into `.github/workflows/` in your own repo, then set repo **secrets** `PORTAL_URL`, `CLOCK_USER`, `CLOCK_PASS` and (optionally) a repo **variable** `TZ_NAME`. It runs on the redundant schedule described above. *(Kept under `examples/` here so it isn't an active workflow in this showcase repo.)*
 
 ---
 
