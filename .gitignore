@@ -1,0 +1,8 @@
+.env
+*.png
+*.html
+result.txt
+__pycache__/
+*.pyc
+.venv/
+venv/

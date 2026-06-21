@@ -1,0 +1,14 @@
+[Unit]
+Description=Attendance clock-out timer (weekdays)
+
+[Timer]
+# Same anti-pattern jitter as clock-in. With independent ±5 min jitter on both
+# ends, set the nominal gap so the *worst case* still meets your minimum workday
+# (e.g. nominal 9h00m gap -> floor 8h50m, average 9h00m, max 9h10m).
+OnCalendar=Mon-Fri 16:40
+RandomizedDelaySec=600
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

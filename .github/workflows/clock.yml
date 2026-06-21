@@ -1,0 +1,115 @@
+name: Attendance Clock Bot
+
+# REDUNDANT TRIGGERING (two independent clocks) — see README "Architecture story".
+#  1) PRIMARY: an external Cloudflare Worker calls workflow_dispatch via the API
+#     at the exact minute (starts in ~4-7s, no cron queue).
+#  2) BACKUP: GitHub's own `schedule`. It is best-effort (drops/delays crons), so
+#     it is NOT the primary clock — but as a second net it's enough that one lands.
+#     The bot is idempotent: duplicate triggers don't break anything (if already
+#     clocked, the 2nd run sees "Finish" and reports ALREADY without clicking).
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'in or out'
+        required: true
+        default: 'in'
+        type: choice
+        options: [in, out]
+  schedule:
+    # Crons in UTC. Clock-in window 06:00-10:00 local (target 08:00). Nominal
+    # 06:00-08:30 so that even when GitHub delays them 1-1.5h they still land:
+    - cron: '0 9 * * 1-5'
+    - cron: '30 9 * * 1-5'
+    - cron: '30 10 * * 1-5'
+    - cron: '0 11 * * 1-5'
+    - cron: '30 11 * * 1-5'
+    # Clock-out window 16:30-18:30 local (target 16:30):
+    - cron: '30 19 * * 1-5'
+    - cron: '45 19 * * 1-5'
+    - cron: '0 20 * * 1-5'
+    - cron: '10 20 * * 1-5'
+    - cron: '20 20 * * 1-5'
+
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check weekend / holiday
+        id: gate
+        run: |
+          TZ_NAME="${{ vars.TZ_NAME || 'America/Argentina/Buenos_Aires' }}"
+          TODAY=$(TZ="$TZ_NAME" date +%Y-%m-%d)
+          DOW=$(TZ="$TZ_NAME" date +%u)   # 1=Mon … 5=Fri, 6=Sat, 7=Sun
+          echo "Date: $TODAY  DOW: $DOW"
+
+          if [ "$DOW" -ge 6 ]; then
+            echo "skip=true" >> $GITHUB_OUTPUT
+            echo "Weekend, skipping."; exit 0
+          fi
+
+          # Example: national holidays (Argentina 2026). Adjust to your locale.
+          HOLIDAYS=(
+            "2026-01-01" "2026-02-16" "2026-02-17" "2026-03-24" "2026-04-02"
+            "2026-05-01" "2026-05-25" "2026-06-15" "2026-07-09" "2026-08-17"
+            "2026-10-12" "2026-11-23" "2026-12-08" "2026-12-25"
+          )
+          for h in "${HOLIDAYS[@]}"; do
+            if [ "$TODAY" = "$h" ]; then
+              echo "skip=true" >> $GITHUB_OUTPUT
+              echo "Holiday ($TODAY), skipping."; exit 0
+            fi
+          done
+          echo "skip=false" >> $GITHUB_OUTPUT
+
+      - name: Decide action
+        id: action
+        if: steps.gate.outputs.skip != 'true'
+        run: |
+          TZ_NAME="${{ vars.TZ_NAME || 'America/Argentina/Buenos_Aires' }}"
+          NOW=$(TZ="$TZ_NAME" date +%H%M); HHMM=$((10#$NOW))
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ACTION="${{ github.event.inputs.action }}"; [ -z "$ACTION" ] && ACTION="in"
+          elif [ "$HHMM" -lt 1200 ]; then ACTION="in"; else ACTION="out"; fi
+          # is_last = last chance of the window -> a failure then alerts "do it manually".
+          LAST="false"
+          [ "$ACTION" = "in" ]  && [ "$HHMM" -ge 900 ]  && LAST="true"
+          [ "$ACTION" = "out" ] && [ "$HHMM" -ge 1800 ] && LAST="true"
+          echo "action=$ACTION" >> $GITHUB_OUTPUT
+          echo "last=$LAST" >> $GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.skip != 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != 'true'
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        if: steps.gate.outputs.skip != 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run clock bot
+        if: steps.gate.outputs.skip != 'true'
+        continue-on-error: true
+        env:
+          PORTAL_URL: ${{ secrets.PORTAL_URL }}
+          CLOCK_USER: ${{ secrets.CLOCK_USER }}
+          CLOCK_PASS: ${{ secrets.CLOCK_PASS }}
+          TZ_NAME: ${{ vars.TZ_NAME }}
+        run: |
+          FLAGS=""; [ "${{ steps.action.outputs.last }}" = "true" ] && FLAGS="--is-last"
+          python clock_bot.py --action ${{ steps.action.outputs.action }} $FLAGS
+
+      - name: Upload diagnostics
+        if: always() && steps.gate.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ github.run_number }}
+          path: |
+            *.png
+            result.txt
+          retention-days: 14
+          if-no-files-found: ignore
