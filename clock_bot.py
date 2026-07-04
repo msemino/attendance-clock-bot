@@ -1,18 +1,20 @@
 """
-Attendance clock bot — clocks in/out on a web attendance portal, idempotently.
+portal-sentinel — idempotent scheduled action on an authenticated web portal.
 
-Drives a headless browser to a corporate attendance portal, logs in, and clicks
-the right action (clock-in / clock-out) *only if it actually needs to*. The bot
-is idempotent: it reads what the portal currently offers and never double-clocks.
+Drives a headless browser to a portal, logs in (a real login = a synthetic
+monitor), and performs a stateful two-step action *only if it actually needs
+to*. Reference action: a two-state check-in / check-out. The runner is
+idempotent: it reads what the portal currently offers and never repeats a
+completed action.
 
 Designed to be triggered by an external scheduler (a Cloudflare Worker, a
 systemd timer, or a GitHub Actions cron) — see the README for the architecture
 story behind that decision.
 
 Config comes entirely from environment variables (no secrets in code):
-    PORTAL_URL   full URL of the attendance portal login page
-    CLOCK_USER   username
-    CLOCK_PASS   password
+    PORTAL_URL   full URL of the portal login page
+    PORTAL_USER   username
+    PORTAL_PASS   password
     TZ_NAME      IANA timezone (default: America/Argentina/Buenos_Aires)
 """
 
@@ -37,8 +39,8 @@ from webdriver_manager.chrome import ChromeDriverManager
 # --- CONFIG (everything from the environment; nothing sensitive in code) ---
 PORTAL_URL = os.environ.get("PORTAL_URL")
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "America/Argentina/Buenos_Aires"))
-CLOCK_USER = os.environ.get("CLOCK_USER")
-CLOCK_PASS = os.environ.get("CLOCK_PASS")
+PORTAL_USER = os.environ.get("PORTAL_USER")
+PORTAL_PASS = os.environ.get("PORTAL_PASS")
 
 # Allowed windows (local time). Outside the window the bot does NOT clock.
 # Wide windows on purpose: they also catch best-effort scheduler triggers that
@@ -160,9 +162,9 @@ def one_attempt(action, dry_run):
                 (By.XPATH, "//input[@type='text' or @type='email']")
             )
         )
-        user_field.send_keys(CLOCK_USER)
+        user_field.send_keys(PORTAL_USER)
         pass_field = driver.find_element(By.XPATH, "//input[@type='password']")
-        pass_field.send_keys(CLOCK_PASS + Keys.RETURN)
+        pass_field.send_keys(PORTAL_PASS + Keys.RETURN)
 
         time.sleep(10)
         driver.save_screenshot("post_login.png")
@@ -174,7 +176,7 @@ def one_attempt(action, dry_run):
             raise RuntimeError(f"Login failed: {msg}")
         Logger.log("INFO", "Login verified OK.")
 
-        # Open the attendance menu (text varies by portal/locale).
+        # Open the action menu (button text varies by portal/locale).
         lower = "translate(., 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
         menu_xpath = (
             f"//button[contains({lower}, 'clock') or contains({lower}, 'fichar') "
@@ -237,10 +239,10 @@ def one_attempt(action, dry_run):
 
 
 def run(action, is_last, dry_run):
-    Logger.log("INFO", f"Attendance bot — action={action} is_last={is_last} dry_run={dry_run}")
+    Logger.log("INFO", f"portal-sentinel — action={action} is_last={is_last} dry_run={dry_run}")
 
-    if not PORTAL_URL or not CLOCK_USER or not CLOCK_PASS:
-        write_result("ERROR", "Missing PORTAL_URL / CLOCK_USER / CLOCK_PASS")
+    if not PORTAL_URL or not PORTAL_USER or not PORTAL_PASS:
+        write_result("ERROR", "Missing PORTAL_URL / PORTAL_USER / PORTAL_PASS")
         sys.exit(1)
 
     # 2nd line of defense: block weekends even if the scheduler fired.
@@ -292,7 +294,7 @@ def run(action, is_last, dry_run):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Idempotent web attendance clock bot")
+    parser = argparse.ArgumentParser(description="portal-sentinel — idempotent scheduled web portal action / synthetic login monitor")
     parser.add_argument("--action", choices=["in", "out"], required=True)
     parser.add_argument("--is-last", action="store_true",
                         help="Marks the last trigger of the window (drives the 'do it manually' alert)")

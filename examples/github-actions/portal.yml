@@ -1,4 +1,4 @@
-name: Attendance Clock Bot
+name: portal-sentinel
 
 # REDUNDANT TRIGGERING (two independent clocks) — see README "Architecture story".
 #  1) PRIMARY: an external Cloudflare Worker calls workflow_dispatch via the API
@@ -91,13 +91,13 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: pip install -r requirements.txt
 
-      - name: Run clock bot
+      - name: Run portal-sentinel
         if: steps.gate.outputs.skip != 'true'
         continue-on-error: true
         env:
           PORTAL_URL: ${{ secrets.PORTAL_URL }}
-          CLOCK_USER: ${{ secrets.CLOCK_USER }}
-          CLOCK_PASS: ${{ secrets.CLOCK_PASS }}
+          PORTAL_USER: ${{ secrets.PORTAL_USER }}
+          PORTAL_PASS: ${{ secrets.PORTAL_PASS }}
           TZ_NAME: ${{ vars.TZ_NAME }}
         run: |
           FLAGS=""; [ "${{ steps.action.outputs.last }}" = "true" ] && FLAGS="--is-last"

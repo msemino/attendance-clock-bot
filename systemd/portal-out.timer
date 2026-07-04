@@ -1,5 +1,5 @@
 [Unit]
-Description=Attendance clock-out timer (weekdays)
+Description=portal-sentinel — scheduled portal action (out) timer (weekdays)
 
 [Timer]
 # Same anti-pattern jitter as clock-in. With independent ±5 min jitter on both

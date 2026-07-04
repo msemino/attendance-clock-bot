@@ -1,0 +1,14 @@
+[Unit]
+Description=portal-sentinel — scheduled portal action (in) timer (weekdays)
+
+[Timer]
+# Fire on weekdays near the target time, but NOT at a clockwork-exact minute.
+# RandomizedDelaySec spreads each day's run across a 10-minute window so the
+# target sees naturally-paced traffic instead of a synchronized spike.
+OnCalendar=Mon-Fri 07:40
+RandomizedDelaySec=600
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

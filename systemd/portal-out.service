@@ -1,0 +1,10 @@
+[Unit]
+Description=portal-sentinel — scheduled portal action (out)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/USER/portal-sentinel
+EnvironmentFile=/home/USER/portal-sentinel/.env
+ExecStart=/home/USER/portal-sentinel/.venv/bin/python clock_bot.py --action out
