@@ -106,7 +106,7 @@ This is what makes the redundant triggers safe: if two schedulers both fire, the
 
 ## ⏱️ Jitter: spread the load, avoid a synchronized spike
 
-Firing at **exactly the same second every day** hammers the target at a fixed instant and creates a brittle, fixed-minute fingerprint. The systemd timers use `RandomizedDelaySec=600` to spread each run across a ±5-minute window — the target sees naturally-paced traffic instead of a synchronized spike. The catch worth knowing: if your two daily runs have a **minimum-gap constraint** between them, size the *nominal* gap so the *worst case* jitter still satisfies it (e.g. nominal 9h00m → floor 8h50m).
+Firing at **exactly the same second every day** hammers the target at a fixed instant and creates a brittle, fixed-minute fingerprint. The systemd timers use `RandomizedDelaySec=600` to spread each run across a **10-minute window** — `systemd` delays by a random `0..600s`, always *forward*, never earlier. The target sees naturally-paced traffic instead of a synchronized spike. The catch worth knowing: if your two daily runs have a **minimum-gap constraint** between them, size the *nominal* gap so the *worst case* jitter still satisfies it (e.g. nominal 9h00m → floor 8h50m).
 
 ---
 
@@ -118,11 +118,14 @@ Firing at **exactly the same second every day** hammers the target at a fixed in
 | **Retries + backoff** | Portals are flaky; 3 attempts before giving up |
 | **Time windows** | Refuses to act outside sane hours, even if mis-triggered |
 | **Weekend + holiday gating** (two layers) | Workflow check + in-code check — defense in depth |
-| **`--is-last` alerting** | Only the *final* trigger of a window alerts — no premature noise |
-| **Screenshots on every outcome** | Visual evidence of portal state for unattended runs |
+| **`--is-last` contract** | The workflow computes which trigger is the last chance of the window and passes the flag; the runner logs it and reports its status. **This repo ships the contract and the structured result, not a notifier** — the caller decides what to do with them |
+| **Screenshots on every outcome that opens a browser** | `post_login.png` always, plus `clock_ok` / `current_state` / `mismatch` per branch. `OUT_OF_WINDOW` has none by definition: it returns before launching Chrome |
 | **Structured result** (`STATUS\|HOUR\|MESSAGE`) | The scheduler decides notifications from a clean contract |
-| **Dead-man's switch** (healthcheck ping) | If the monitor itself dies, *you* get told |
 | **Timestamp jitter** | Spreads load; no synchronized spike on the target |
+
+---
+
+**See it decide:** the [project page](https://portal-sentinel.vercel.app) runs these five outcomes — clocks in, already clocked in, nothing to close, outside the window, portal misbehaves — as a live diagram.
 
 ---
 
