@@ -170,7 +170,7 @@ systemctl list-timers 'portal-*'
 1. **A cron you don't own is a suggestion.** If reliability matters, control the clock.
 2. **Every fix reveals the next weakest link** — trigger → network identity → host.
 3. **Idempotency is what makes redundancy safe.** Read state, don't assume it.
-4. **Unattended means observable** — screenshots, structured results, a dead-man's switch, and an alert that fires only when a human actually needs to act.
+4. **Unattended means observable** — screenshots, structured results, and an alert that fires only when a human actually needs to act.
 
 ---
 
